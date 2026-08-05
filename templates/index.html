@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Support Ticket Dashboard</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, Arial, sans-serif; margin: 0; padding: 0; background: #f4f7fb; color: #1e293b; }
+    .container { max-width: 1040px; margin: 0 auto; padding: 24px; }
+    h1 { margin-bottom: 8px; font-size: 28px; }
+    .grid { display: grid; gap: 20px; grid-template-columns: 1.3fr 0.7fr; }
+    .card { background: #fff; border-radius: 16px; box-shadow: 0 1px 8px rgba(15,23,42,.08); padding: 20px; }
+    .panel { display: flex; flex-direction: column; gap: 16px; }
+    label { font-weight: 700; font-size: 14px; }
+    input, select, textarea { width: 100%; border: 1px solid #d1d5db; border-radius: 10px; padding: 10px; font-size: 14px; }
+    textarea { resize: vertical; min-height: 100px; }
+    button { border: none; border-radius: 10px; padding: 12px 18px; background: #2563eb; color: white; font-weight: 700; cursor: pointer; }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .row > * { flex: 1; }
+    .tickets-list { max-height: 560px; overflow: auto; }
+    .ticket-card { padding: 16px; border: 1px solid #e2e8f0; border-radius: 14px; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+    .ticket-card:hover, .ticket-card.active { border-color: #2563eb; background: #eff6ff; }
+    .ticket-card small { color: #475569; }
+    .status-pill { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; font-size: 12px; padding: 6px 10px; background: #e2e8f0; color: #334155; }
+    .status-open { background: #dbeafe; color: #1d4ed8; }
+    .status-in_progress { background: #fef3c7; color: #b45309; }
+    .status-resolved { background: #dcfce7; color: #166534; }
+    .priority-pill { border-radius: 999px; font-size: 12px; padding: 5px 10px; }
+    .priority-low { background: #d1fae5; color: #166534; }
+    .priority-medium { background: #e0f2fe; color: #0369a1; }
+    .priority-high { background: #fee2e2; color: #991b1b; }
+    .info-box { display: flex; justify-content: space-between; gap: 12px; background: #f8fafc; padding: 16px; border-radius: 14px; border: 1px solid #e2e8f0; }
+    .info-box div { min-width: 0; }
+    .info-box h3 { margin: 0 0 6px; font-size: 16px; }
+    .info-box p { margin: 0; color: #475569; }
+    .message-list { display: grid; gap: 12px; }
+    .message-item { padding: 14px; border: 1px solid #e2e8f0; border-radius: 14px; background: #ffffff; }
+    .message-meta { margin-bottom: 8px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .message-meta span { font-size: 13px; color: #475569; }
+    .error { color: #b91c1c; }
+    .success { color: #065f46; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Support Ticket Dashboard</h1>
+    <p>Track tickets, view messages, add replies, and update statuses via Lakebase.</p>
+
+    <div class="grid">
+      <div class="card panel">
+        <div class="row">
+          <div>
+            <label for="status-filter">Filter by status</label>
+            <select id="status-filter">
+              <option value="">All statuses</option>
+              <option value="open">Open</option>
+              <option value="in_progress">In Progress</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </div>
+          <button id="refresh-tickets">Refresh</button>
+        </div>
+
+        <div class="info-box">
+          <div>
+            <h3>Total tickets</h3>
+            <p id="ticket-count">-</p>
+          </div>
+          <div>
+            <h3>Open</h3>
+            <p id="open-count">-</p>
+          </div>
+          <div>
+            <h3>In progress</h3>
+            <p id="in-progress-count">-</p>
+          </div>
+          <div>
+            <h3>Resolved</h3>
+            <p id="resolved-count">-</p>
+          </div>
+        </div>
+
+        <div class="tickets-list" id="tickets-list"></div>
+      </div>
+
+      <div class="card panel">
+        <div>
+          <h2>Create new ticket</h2>
+          <label for="new-title">Title</label>
+          <input id="new-title" placeholder="Describe the issue" />
+          <label for="new-priority">Priority</label>
+          <select id="new-priority">
+            <option value="low">Low</option>
+            <option value="medium" selected>Medium</option>
+            <option value="high">High</option>
+          </select>
+          <button id="create-ticket">Create ticket</button>
+        </div>
+
+        <div>
+          <h2>Selected ticket</h2>
+          <p id="selected-info">Choose a ticket to view messages.</p>
+          <div id="ticket-details" style="display:none;">
+            <p><strong>Title:</strong> <span id="ticket-title"></span></p>
+            <p><strong>Status:</strong> <span id="ticket-status"></span></p>
+            <p><strong>Priority:</strong> <span id="ticket-priority"></span></p>
+            <p><strong>Created by:</strong> <span id="ticket-created-by"></span></p>
+            <div class="row">
+              <select id="status-update">
+                <option value="open">Open</option>
+                <option value="in_progress">In Progress</option>
+                <option value="resolved">Resolved</option>
+              </select>
+              <button id="change-status">Update status</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h2>Messages</h2>
+          <div class="message-list" id="message-list"></div>
+          <label for="new-message">Add reply</label>
+          <textarea id="new-message" placeholder="Type your message"></textarea>
+          <button id="add-message">Send message</button>
+          <p id="form-feedback"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ticketsList = document.getElementById('tickets-list');
+    const statusFilter = document.getElementById('status-filter');
+    const refreshButton = document.getElementById('refresh-tickets');
+    const ticketCount = document.getElementById('ticket-count');
+    const openCount = document.getElementById('open-count');
+    const inProgressCount = document.getElementById('in-progress-count');
+    const resolvedCount = document.getElementById('resolved-count');
+    const selectedInfo = document.getElementById('selected-info');
+    const ticketDetails = document.getElementById('ticket-details');
+    const ticketTitle = document.getElementById('ticket-title');
+    const ticketStatus = document.getElementById('ticket-status');
+    const ticketPriority = document.getElementById('ticket-priority');
+    const ticketCreatedBy = document.getElementById('ticket-created-by');
+    const statusUpdate = document.getElementById('status-update');
+    const newTitle = document.getElementById('new-title');
+    const newPriority = document.getElementById('new-priority');
+    const createTicketButton = document.getElementById('create-ticket');
+    const messageList = document.getElementById('message-list');
+    const newMessage = document.getElementById('new-message');
+    const addMessageButton = document.getElementById('add-message');
+    const changeStatusButton = document.getElementById('change-status');
+    const formFeedback = document.getElementById('form-feedback');
+
+    createTicketButton.dataset.originalText = createTicketButton.textContent;
+    createTicketButton.dataset.loadingText = 'Creating...';
+    addMessageButton.dataset.originalText = addMessageButton.textContent;
+    addMessageButton.dataset.loadingText = 'Sending...';
+    changeStatusButton.dataset.originalText = changeStatusButton.textContent;
+    changeStatusButton.dataset.loadingText = 'Updating...';
+
+    let selectedTicket = null;
+    let currentTickets = [];
+
+    async function fetchTickets() {
+      const params = new URLSearchParams();
+      if (statusFilter.value) params.append('status', statusFilter.value);
+      const resp = await fetch('/tickets?' + params.toString());
+      return resp.json();
+    }
+
+    async function fetchStats() {
+      const resp = await fetch('/tickets/stats');
+      return resp.json();
+    }
+
+    function formatStatus(status) {
+      return status.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
+    }
+
+    function renderTickets(tickets) {
+      currentTickets = tickets;
+      ticketsList.innerHTML = '';
+      if (!tickets.length) {
+        ticketsList.innerHTML = '<p>No tickets found.</p>';
+        return;
+      }
+      tickets.forEach(ticket => {
+        const card = document.createElement('div');
+        card.className = 'ticket-card' + (selectedTicket?.ticket_id === ticket.ticket_id ? ' active' : '');
+        card.innerHTML = `
+          <strong>${ticket.title}</strong>
+          <div class="row">
+            <span class="status-pill status-${ticket.status}">${formatStatus(ticket.status)}</span>
+            <span class="priority-pill priority-${ticket.priority}">${ticket.priority}</span>
+          </div>
+          <small>Created by ${ticket.created_by}</small>
+        `;
+        card.addEventListener('click', () => selectTicket(ticket.ticket_id));
+        ticketsList.appendChild(card);
+      });
+    }
+
+    function renderStats(stats) {
+      const map = { open: 0, in_progress: 0, resolved: 0 };
+      stats.forEach(item => { map[item.status] = item.count; });
+      ticketCount.textContent = map.open + map.in_progress + map.resolved;
+      openCount.textContent = map.open;
+      inProgressCount.textContent = map.in_progress;
+      resolvedCount.textContent = map.resolved;
+    }
+
+    function renderSelectedTicket(ticket) {
+      if (!ticket) {
+        selectedInfo.textContent = 'Choose a ticket to view messages.';
+        ticketDetails.style.display = 'none';
+        messageList.innerHTML = '';
+        return;
+      }
+      selectedTicket = ticket;
+      ticketDetails.style.display = 'block';
+      selectedInfo.textContent = '';
+      ticketTitle.textContent = ticket.title;
+      ticketStatus.textContent = formatStatus(ticket.status);
+      ticketPriority.textContent = ticket.priority;
+      ticketCreatedBy.textContent = ticket.created_by;
+      statusUpdate.value = ticket.status;
+      loadMessages(ticket.ticket_id);
+    }
+
+    async function loadMessages(ticketId) {
+      const resp = await fetch(`/tickets/${ticketId}/messages`);
+      const messages = await resp.json();
+      messageList.innerHTML = '';
+      if (!messages.length) {
+        messageList.innerHTML = '<p>No messages yet.</p>';
+        return;
+      }
+      messages.forEach(msg => {
+        const item = document.createElement('div');
+        item.className = 'message-item';
+        item.innerHTML = `
+          <div class="message-meta">
+            <span><strong>${msg.author}</strong></span>
+            <span>${new Date(msg.created_at).toLocaleString()}</span>
+          </div>
+          <p>${msg.message_text}</p>
+        `;
+        messageList.appendChild(item);
+      });
+    }
+
+    async function refreshPage() {
+      const [tickets, stats] = await Promise.all([fetchTickets(), fetchStats()]);
+      renderTickets(tickets);
+      renderStats(stats);
+      if (selectedTicket) {
+        const selected = currentTickets.find(t => t.ticket_id === selectedTicket.ticket_id);
+        if (selected) renderSelectedTicket(selected);
+      }
+    }
+
+    async function selectTicket(ticketId) {
+      const ticket = currentTickets.find(t => t.ticket_id === ticketId);
+      renderSelectedTicket(ticket);
+      renderTickets(currentTickets);
+    }
+
+    function startButtonLoading(button) {
+      button.disabled = true;
+      button.textContent = button.dataset.loadingText;
+    }
+
+    function stopButtonLoading(button) {
+      button.disabled = false;
+      button.textContent = button.dataset.originalText;
+    }
+
+    createTicketButton.addEventListener('click', async () => {
+      formFeedback.textContent = '';
+      const title = newTitle.value.trim();
+      if (!title) {
+        formFeedback.className = 'error';
+        formFeedback.textContent = 'Ticket title is required.';
+        return;
+      }
+      const payload = {
+        title,
+        priority: newPriority.value,
+      };
+      startButtonLoading(createTicketButton);
+      try {
+        const resp = await fetch('/tickets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          formFeedback.className = 'error';
+          formFeedback.textContent = data.error || 'Failed to create ticket.';
+          return;
+        }
+        formFeedback.className = 'success';
+        formFeedback.textContent = 'Ticket created successfully.';
+        newTitle.value = '';
+        newPriority.value = 'medium';
+        await refreshPage();
+      } finally {
+        stopButtonLoading(createTicketButton);
+      }
+    });
+
+    addMessageButton.addEventListener('click', async () => {
+      if (!selectedTicket) return;
+      formFeedback.textContent = '';
+      const bodyText = newMessage.value.trim();
+      if (!bodyText) {
+        formFeedback.className = 'error';
+        formFeedback.textContent = 'Message text is required.';
+        return;
+      }
+      const payload = { message_text: bodyText };
+      startButtonLoading(addMessageButton);
+      try {
+        const resp = await fetch(`/tickets/${selectedTicket.ticket_id}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          formFeedback.className = 'error';
+          formFeedback.textContent = data.error || 'Failed to add message.';
+          return;
+        }
+        formFeedback.className = 'success';
+        formFeedback.textContent = 'Message added successfully.';
+        newMessage.value = '';
+        await loadMessages(selectedTicket.ticket_id);
+      } finally {
+        stopButtonLoading(addMessageButton);
+      }
+    });
+
+    changeStatusButton.addEventListener('click', async () => {
+      if (!selectedTicket) return;
+      formFeedback.textContent = '';
+      const payload = { status: statusUpdate.value };
+      startButtonLoading(changeStatusButton);
+      try {
+        const resp = await fetch(`/tickets/${selectedTicket.ticket_id}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          formFeedback.className = 'error';
+          formFeedback.textContent = data.error || 'Failed to update status.';
+          return;
+        }
+        formFeedback.className = 'success';
+        formFeedback.textContent = 'Status updated successfully.';
+        selectedTicket = data;
+        renderSelectedTicket(data);
+        await refreshPage();
+      } finally {
+        stopButtonLoading(changeStatusButton);
+      }
+    });
+
+    refreshButton.addEventListener('click', refreshPage);
+    statusFilter.addEventListener('change', refreshPage);
+
+    refreshPage();
+  </script>
+</body>
+</html>
